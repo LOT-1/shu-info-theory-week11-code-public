@@ -8,7 +8,7 @@
 exp/
   ais_stats.py          # 统计 AIS 静态库里的船型构成
   mi_experiment.py      # 算互信息、样本偏差和敏感性
-  check_numbers.py      # 核对报告里引用的主要数字
+  check_numbers.py      # 核对报告和模型里的主要数字
   run_all.py            # 按顺序跑完上面三步
   results.json          # mi_experiment.py 的输出
   ais_stats.json        # ais_stats.py 的输出
@@ -47,8 +47,6 @@ python exp/check_numbers.py
 
 ## 数据说明
 
-数据是 Piraeus AIS 静态库（University of Piraeus，Zenodo 6323416，CC BY-NC-SA 4.0），覆盖希腊萨罗尼克湾。字段为 `vessel_id`、`country`、`shiptype`，这里只用 `shiptype`。
-
-数据集自带的 README 写的是 3,743 条，但 CSV 实际有 6,230 行；报告按 CSV 实际行数统计，并在 5.1 节记下了这个差异。
+数据是 Piraeus AIS 静态库（University of Piraeus，Zenodo 6323416，CC BY-NC-SA 4.0），覆盖希腊萨罗尼克湾。字段为 `vessel_id`、`country`、`shiptype`，这里只用 `shiptype`。报告按 CSV 的 `shiptype` 列统计船型构成。
 
 数据许可跟随原数据集：CC BY-NC-SA 4.0。代码使用 MIT 许可，见 `LICENSE`。
