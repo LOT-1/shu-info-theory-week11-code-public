@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """
-真实 AIS 静态数据的统计标定
+统计 Piraeus AIS 静态库的船型构成
 数据：The Piraeus AIS Dataset（University of Piraeus, Zenodo 6323416, CC BY-NC-SA 4.0）
-文件：ais_static/unipi_ais_static.csv，6230 条船舶静态记录，字段 vessel_id / country / shiptype
+文件：ais_static/unipi_ais_static.csv，字段 vessel_id / country / shiptype
 
 输出：exp/ais_stats.json 与 figures/fig0_ais_types.png
 """
@@ -73,7 +73,7 @@ def main():
     with open(os.path.join(HERE, "ais_stats.json"), "w", encoding="utf-8") as f:
         json.dump(stats, f, ensure_ascii=False, indent=2)
 
-    # 图：真实船型构成（商船 / 休闲艇 / 其他 三族着色，数值统一右对齐）
+    # 画船型构成图
     labels = [g[0] for g in GROUPS] + ["其他", "类型未知"]
     vals = [counts[g[0]] / tot * 100 for g in GROUPS] + [other / tot * 100,
                                                          unknown / tot * 100]

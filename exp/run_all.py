@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""按依赖顺序跑完全部实验与自检。
+"""按依赖顺序跑完实验和数字核对。
 
 运行：python run_all.py
 """
@@ -10,7 +10,7 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-STEPS = ["real_ais_stats.py", "sea_mi_exp.py", "check_paper_numbers.py"]
+STEPS = ["ais_stats.py", "mi_experiment.py", "check_numbers.py"]
 
 
 def main():

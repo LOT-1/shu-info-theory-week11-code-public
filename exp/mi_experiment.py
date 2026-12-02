@@ -1,13 +1,12 @@
 # -*- coding: utf-8 -*-
 """
-第11周课题 挑战2：哪些信息对 AI 最有价值？
-——用互信息衡量雷达 / 视觉 / AIS 在海上目标识别中的信息价值
+用互信息比较雷达、视觉和 AIS 三路证据。
 
-生成式仿真：类别 Y(4 类) -> 三路证据；风险标签 Z 由 Y 经随机通道给出。
-连续通道在固定物理门限上量化为 4 档，因此各量均为解析可算的"真值"，
-再与有限样本下的插入式估计对照，观察估计偏差。
+模型是设定的：类别 Y 分 4 类，风险标签 Z 由 Y 按概率给出；
+雷达和视觉是连续量，按固定门限切成 4 档。各量先按模型算解析值，
+再用抽样看小样本下的估计偏差。
 
-运行：python sea_mi_exp.py
+运行：python mi_experiment.py
 输出：figures/*.png、results.json
 """
 
@@ -15,7 +14,6 @@ import json
 import os
 import numpy as np
 from scipy.stats import multivariate_normal
-from scipy.optimize import minimize_scalar
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -131,6 +129,14 @@ def channels(sea, comps=None, edges=None):
     return P_rv, P_rv.sum(2), P_rv.sum(1)
 
 
+def mix_prior(table, prior):
+    """按类别先验求和，把类别维消掉。"""
+    out = np.zeros(table.shape[1:], dtype=float)
+    for y in range(len(prior)):
+        out += prior[y] * table[y]
+    return out
+
+
 def table(sea, comps=None, ais=None, edges=None):
     ais = AIS_P if ais is None else ais
     P_rv, P_r, P_v = channels(sea, comps, edges)
@@ -141,16 +147,36 @@ def table(sea, comps=None, ais=None, edges=None):
     t["I_AY"] = mi((ais * PRIOR[:, None]).T)
 
     t["I_YZ"] = mi((PRIOR[:, None] * RISK_P).T)
-    t["I_RZ"] = mi(np.einsum("yr,y,yz->rz", P_r, PRIOR, RISK_P))
-    t["I_VZ"] = mi(np.einsum("yv,y,yz->vz", P_v, PRIOR, RISK_P))
-    t["I_AZ"] = mi(np.einsum("ya,y,yz->az", ais, PRIOR, RISK_P))
+
+    # 把类别先验乘进去，得到两路/三路和风险标签的联合分布
+    J_rz = np.zeros((4, 3))
+    J_vz = np.zeros((4, 3))
+    J_az = np.zeros((3, 3))
+    J_rvz = np.zeros((16, 3))
+    J_rvaz = np.zeros((48, 3))
+    J_ar = np.zeros((3, 4, 4))
+    J_av = np.zeros((3, 4, 4))
+    for y in range(K):
+        J_rz += P_r[y][:, None] * PRIOR[y] * RISK_P[y][None, :]
+        J_vz += P_v[y][:, None] * PRIOR[y] * RISK_P[y][None, :]
+        J_az += ais[y][:, None] * PRIOR[y] * RISK_P[y][None, :]
+        J_rvz += P_rv[y].reshape(16, 1) * PRIOR[y] * RISK_P[y][None, :]
+        block = P_rv[y][:, :, None] * ais[y][None, None, :]
+        part = block.reshape(16, 3)
+        J_rvaz += (part[:, :, None] * PRIOR[y]
+                   * RISK_P[y][None, None, :]).reshape(48, 3)
+        J_ar[:, :, y] += ais[y][:, None] * P_r[y][None, :] * PRIOR[y]
+        J_av[:, :, y] += ais[y][:, None] * P_v[y][None, :] * PRIOR[y]
+
+    t["I_RZ"] = mi(J_rz)
+    t["I_VZ"] = mi(J_vz)
+    t["I_AZ"] = mi(J_az)
 
     t["I_RV_Y"] = mi((P_rv * PRIOR[:, None, None]).reshape(K, 16).T)
-    t["I_RV_Z"] = mi(np.einsum("yrv,y,yz->rvz", P_rv, PRIOR, RISK_P).reshape(16, 3))
+    t["I_RV_Z"] = mi(J_rvz)
     t["I_RVA_Y"] = mi((P_rv[:, :, :, None] * ais[:, None, None, :]
                        * PRIOR[:, None, None, None]).reshape(K, 48).T)
-    t["I_RVA_Z"] = mi(np.einsum("yrv,ya,y,yz->rvaz", P_rv, ais, PRIOR,
-                                RISK_P).reshape(48, 3))
+    t["I_RVA_Z"] = mi(J_rvaz)
 
     # 增量信息（在某几路已知的条件下，这一路还能补多少）
     t["I_VY_given_R"] = t["I_RV_Y"] - t["I_RY"]
@@ -159,10 +185,8 @@ def table(sea, comps=None, ais=None, edges=None):
     t["I_A_gain"] = t["I_RVA_Y"] - max(t["I_RY"], t["I_VY"], t["I_RV_Y"])
 
     # 只含雷达/AIS 或视觉/AIS 的联合信息，用于确定开机顺序
-    P_ar = np.einsum("ya,yr,y->ary", ais, P_r, PRIOR)
-    P_av = np.einsum("ya,yv,y->avy", ais, P_v, PRIOR)
-    t["I_AR_Y"] = mi(P_ar.reshape(12, 4).T)
-    t["I_AV_Y"] = mi(P_av.reshape(12, 4).T)
+    t["I_AR_Y"] = mi(J_ar.reshape(12, 4).T)
+    t["I_AV_Y"] = mi(J_av.reshape(12, 4).T)
     t["I_AY_given_R"] = t["I_AR_Y"] - t["I_RY"]
     t["I_RY_given_A"] = t["I_AR_Y"] - t["I_AY"]
     t["I_AY_given_V"] = t["I_AV_Y"] - t["I_VY"]
@@ -170,16 +194,16 @@ def table(sea, comps=None, ais=None, edges=None):
     t["I_VY_given_RA"] = t["I_RVA_Y"] - t["I_AR_Y"]
 
     # 冗余与协同
-    t["I_RV"] = mi(np.einsum("yrv,y->rv", P_rv, PRIOR))
+    t["I_RV"] = mi(mix_prior(P_rv, PRIOR))
     t["I_RV_givenY"] = float(sum(PRIOR[y] * mi(P_rv[y]) for y in range(K)))
-    t["inter"] = t["I_RV"] - t["I_RV_givenY"]      # McGill 交互信息，正值即重复
+    t["inter"] = t["I_RV"] - t["I_RV_givenY"]      # 交互项，正值说明两路有重复
     t["sum_single"] = t["I_RY"] + t["I_VY"] + t["I_AY"]
     t["redund_total"] = t["sum_single"] - t["I_RVA_Y"]
 
     t["H_R"] = H(P_r.T @ PRIOR)
     t["H_V"] = H(P_v.T @ PRIOR)
     t["H_A"] = H(ais.T @ PRIOR)
-    joint3 = np.einsum("yrv,ya,y->rva", P_rv, ais, PRIOR).reshape(48)
+    joint3 = mix_prior(P_rv[:, :, :, None] * ais[:, None, None, :], PRIOR).reshape(48)
     t["H_RVA"] = H(joint3)
     t["H_Y_given_RVA"] = t["H_Y"] - t["I_RVA_Y"]
     t["H_Y_given_RV"] = t["H_Y"] - t["I_RV_Y"]
@@ -238,7 +262,7 @@ def sample(sea, n, rng):
         np.maximum(vr - COMMON["radar_loading"] ** 2, 1e-6))
     v = muv + COMMON["vision_loading"] * u + rng.normal(0, 1, n) * np.sqrt(
         np.maximum(vv - COMMON["vision_loading"] ** 2, 1e-6))
-    # 离散证据按类条件分布抽样（向量化，避免逐元素 rng.choice）
+    # 离散证据按类条件分布抽样
     cdf_a = np.cumsum(AIS_P, axis=1)[y]
     a = np.minimum((rng.random(n)[:, None] > cdf_a).sum(1), 2)
     cdf_z = np.cumsum(RISK_P, axis=1)[y]
@@ -292,9 +316,7 @@ def main():
                          true_RVA=res["mi"][2]["I_RVA_Y"],
                          bias_R=float(np.mean(e1) - res["mi"][2]["I_RY"]),
                          bias_RV=float(np.mean(e2) - res["mi"][2]["I_RV_Y"]),
-                         bias_RVA=float(np.mean(e3) - res["mi"][2]["I_RVA_Y"]),
-                         theory_R=float(9 / (2 * n * np.log(2))),
-                         theory_RV=float((16 - 1) * (K - 1) / (2 * n * np.log(2)))))
+                         bias_RVA=float(np.mean(e3) - res["mi"][2]["I_RVA_Y"])))
     res["bias"] = bias
 
     # 抽样对照：独立随机流取 1e6 个样本，插入式估计与解析值比一比
@@ -420,9 +442,6 @@ def draw_bias(bias):
             label="I(R,V;Y)")
     ax.plot(n, [r["bias_RVA"] for r in bias], "^-", ms=4.5, lw=1.3,
             label="I(R,V,A;Y)")
-    nn = np.logspace(np.log10(180), np.log10(25000), 100)
-    ax.plot(nn, 9 / (2 * nn * np.log(2)), ls="--", lw=1.0, color="0.45",
-            label="理论偏差 (|R|-1)(|Y|-1)/(2N ln2)")
     ax.set_xscale("log")
     ax.axhline(0, color="0.3", lw=0.8)
     ax.set_xlabel("样本量 N"); ax.set_ylabel("估计偏差 / bit")

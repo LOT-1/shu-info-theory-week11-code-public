@@ -1,23 +1,25 @@
 # 第 11 周挑战 2：多源海上感知的信息价值度量
 
-课程报告对应的代码与数据。仓库只放脚本、数据、结果与图，不含报告正文和个人信息。
+课程报告用到的代码、数据和结果图。
 
-## 目录
+## 文件
 
 ```
 exp/
-  real_ais_stats.py        # 真实 AIS 船型统计，输出 ais_stats.json 与 fig0
-  sea_mi_exp.py            # 互信息、偏差、抽样对照、敏感性，输出 results.json 与 fig2–fig4
-  check_paper_numbers.py   # 把报告里的数逐项回算，打印 ok / FAIL
-  run_all.py               # 按顺序跑完上面三步
-  results.json             # 模型结果
-  ais_stats.json           # 真实船型统计
-  figures/                 # 输出图
+  ais_stats.py          # 统计 AIS 静态库里的船型构成
+  mi_experiment.py      # 算互信息、样本偏差和敏感性
+  check_numbers.py      # 核对报告里引用的主要数字
+  run_all.py            # 按顺序跑完上面三步
+  results.json          # mi_experiment.py 的输出
+  ais_stats.json        # ais_stats.py 的输出
+  figures/              # 脚本输出的图
 data/
-  ais_static/ais_static/   # Piraeus AIS 静态库 CSV
+  ais_static/ais_static/unipi_ais_static.csv
 requirements.txt
 LICENSE
 ```
+
+`figures/fig2_mi_compact.png` 是报告里实际用的图；`fig2_mi.png` 是带数值标签的完整版，方便核对。
 
 ## 运行
 
@@ -27,24 +29,26 @@ LICENSE
 python -m pip install -r requirements.txt
 ```
 
-在仓库根目录一键运行：
+在仓库根目录运行：
 
 ```
 python exp/run_all.py
 ```
 
-也可以分步：
+也可以分开跑：
 
 ```
-python exp/real_ais_stats.py
-python exp/sea_mi_exp.py
-python exp/check_paper_numbers.py
+python exp/ais_stats.py
+python exp/mi_experiment.py
+python exp/check_numbers.py
 ```
 
-本机（Windows 11，Python 3.13）实测约 17 秒；`check_paper_numbers.py` 最后输出“失败项：无”。随机种子固定在 `sea_mi_exp.py` 的 `SEED`，连跑两次结果一致。
+跑完会覆盖 `exp/results.json`、`exp/ais_stats.json` 和 `exp/figures/` 里由脚本生成的图。随机种子写在 `mi_experiment.py` 顶部，改种子会得到略有差别的抽样结果。
 
-## 数据来源
+## 数据说明
 
-Piraeus AIS 静态库（University of Piraeus，Zenodo 记录 6323416，CC BY-NC-SA 4.0），覆盖希腊萨罗尼克湾。CSV 共 6,230 行，字段为 `vessel_id`、`country`、`shiptype`；本仓库只用 `shiptype` 做船型构成统计。
+数据是 Piraeus AIS 静态库（University of Piraeus，Zenodo 6323416，CC BY-NC-SA 4.0），覆盖希腊萨罗尼克湾。字段为 `vessel_id`、`country`、`shiptype`，这里只用 `shiptype`。
+
+数据集自带的 README 写的是 3,743 条，但 CSV 实际有 6,230 行；报告按 CSV 实际行数统计，并在 5.1 节记下了这个差异。
 
 数据许可跟随原数据集：CC BY-NC-SA 4.0。代码使用 MIT 许可，见 `LICENSE`。
